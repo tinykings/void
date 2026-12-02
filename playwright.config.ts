@@ -18,6 +18,7 @@ export default defineConfig({
     env: {
       ...process.env,
       NEXT_PUBLIC_TMDB_READ_ACCESS_TOKEN: 'e2e-token',
+      NEXT_PUBLIC_GAME_API_BASE_URL: 'https://games.example.test',
       NEXT_PUBLIC_REQUIRE_GITHUB_IN_DEV: 'false',
     },
   },

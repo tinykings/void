@@ -22,7 +22,7 @@ const isUpcomingTv = (item: Media, nowTime: number) => {
 };
 
 const isPriorityRelease = (item: Media, nowTime: number) => {
-  if (item.media_type !== 'movie') return false;
+  if (item.media_type !== 'movie' && item.media_type !== 'game') return false;
 
   const date = getRelevantDate(item);
   if (!date || isNaN(date)) return false;

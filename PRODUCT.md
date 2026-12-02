@@ -10,7 +10,7 @@ People who track movies and TV shows across a playlist and history. Mobile-first
 
 ## Product Purpose
 
-A personal media tracker for movies and TV shows. Playlist management, history, ratings, recommendations, and streaming provider discovery. Data lives in IndexedDB and a private GitHub Gist. Offline-capable PWA deployed as a static site. Previously saved game records remain in storage and backups but are not displayed or fetched.
+A personal media tracker for movies, TV shows, and games. Playlist management, history, ratings, recommendations, and streaming provider discovery. Data lives in IndexedDB and a private GitHub Gist. Offline-capable PWA deployed as a static site. Games support search, details, purchased tracking, HLTB times, and GG.deals prices through the shared Void-iOS game API Worker. Movie/show discovery, recommendations, and streaming providers remain separate.
 
 ## Brand Personality
 

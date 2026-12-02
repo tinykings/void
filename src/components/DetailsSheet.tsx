@@ -5,10 +5,10 @@ import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAppContext } from '@/context/AppContext';
 import { getImageUrl, getSeasonDetails } from '@/lib/tmdb';
-import { getImageSrc, getMediaKey, getMediaTitle, getPersonHref } from '@/lib/media';
+import { getImageSrc, getMediaKey, getMediaSource, getMediaTitle, getPersonHref } from '@/lib/media';
 import { backOrHome, rememberRouteParent } from '@/lib/clientNavigation';
 import type { SeasonDetails, Video } from '@/lib/types';
-import { Check, ChevronDown, Heart, Pin, Play, Plus, SquareCheck, X } from 'lucide-react';
+import { Check, ChevronDown, DollarSign, Heart, Pin, Play, Plus, SquareCheck, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { ConfirmationModal } from '@/components/ConfirmationModal';
 import { FocusTrap } from '@/components/FocusTrap';
@@ -17,6 +17,7 @@ import { useMediaDetails } from '@/hooks/useMediaDetails';
 import { usePullToDismiss } from '@/hooks/usePullToDismiss';
 import { useDetailsSupplementaryData } from '@/hooks/useDetailsSupplementaryData';
 import { EpisodeCard } from '@/components/EpisodeCard';
+import { GameDetails } from '@/components/GameDetails';
 
 export const DetailsSheet = () => {
   const isOnline = useOnlineStatus();
@@ -36,12 +37,13 @@ export const DetailsSheet = () => {
     toggleWatchlist,
     toggleWatched,
     toggleFavorite,
+    togglePurchased,
     togglePin,
     updateMediaMetadata,
   } = useAppContext();
 
   const [activeTrailer, setActiveTrailer] = useState<{ video: Video; mediaKey: string } | null>(null);
-  const [actionPulse, setActionPulse] = useState<{ key: string; action: 'watchlist' | 'watched' | 'favorite' } | null>(null);
+  const [actionPulse, setActionPulse] = useState<{ key: string; action: 'watchlist' | 'watched' | 'favorite' | 'purchased' } | null>(null);
   const [seasonSelection, setSeasonSelection] = useState<{ mediaKey: string; number: number } | null>(null);
   const [seasonData, setSeasonData] = useState<{ key: string; data: SeasonDetails } | null>(null);
   const [seasonErrorKey, setSeasonErrorKey] = useState<string | null>(null);
@@ -102,6 +104,8 @@ export const DetailsSheet = () => {
     : false;
   const showFavoriteButton = inWatched || (inWatchlist && isFavorited);
   const isPinned = !!watchlistMap.get(mediaKey)?.pinnedAt;
+  const showPurchasedButton = selected?.media_type === 'game' && inWatchlist;
+  const isPurchased = !!watchlistMap.get(mediaKey)?.isPurchased;
   const {
     castItems,
     castKey,
@@ -185,13 +189,15 @@ export const DetailsSheet = () => {
     handleClose,
   );
 
-  if (!isOpen || !selected || selected.media_type === 'game') return null;
+  if (!isOpen || !selected) return null;
+  const isGame = selected.media_type === 'game';
+  const providerLabel = getMediaSource(selected).toUpperCase();
   const nextEpisode = selected.media_type === 'tv' ? selected.next_episode_to_air : null;
   const episodeLabel = nextEpisode
     ? `Next • S${nextEpisode.season_number}E${nextEpisode.episode_number} • ${nextEpisode.name}`
     : null;
   const movieReleaseLabel = (() => {
-    if (selected.media_type !== 'movie' || !selected.release_date) return null;
+    if ((selected.media_type !== 'movie' && !isGame) || !selected.release_date) return null;
 
     const releaseDate = new Date(selected.release_date);
     const today = new Date();
@@ -225,10 +231,10 @@ export const DetailsSheet = () => {
     && !currentSeason
     && seasonErrorKey !== seasonRequestKey;
   const externalLinks = [
-    selected.source_url ? { label: 'TMDB', url: selected.source_url } : null,
+    selected.source_url ? { label: providerLabel, url: selected.source_url } : null,
   ].filter((link): link is { label: string; url: string } => !!link && !!link.url);
-  const utilityButtonCount = Number(showFavoriteButton) + Number(!isPageMode);
-  const runAction = async (action: 'watchlist' | 'watched' | 'favorite', commit: () => Promise<void> | void) => {
+  const utilityButtonCount = Number(showFavoriteButton) + Number(showPurchasedButton) + Number(!isPageMode);
+  const runAction = async (action: 'watchlist' | 'watched' | 'favorite' | 'purchased', commit: () => Promise<void> | void) => {
     if (closeActionTimerRef.current) clearTimeout(closeActionTimerRef.current);
 
     setActionPulse({ key: mediaKey, action });
@@ -394,7 +400,8 @@ export const DetailsSheet = () => {
                         <span className="px-2 py-1 rounded-full bg-white/10 backdrop-blur-sm">{selected.media_type}</span>
                         {year && <span className="px-2 py-1 rounded-full bg-white/10 backdrop-blur-sm">{year}</span>}
                         <span className={clsx('px-2 py-1 rounded-full backdrop-blur-sm', (selected.vote_average ?? 0) >= 7 ? 'bg-brand-cyan/10 text-brand-cyan' : 'bg-white/10 text-brand-silver')}>★ {selected.vote_average?.toFixed(1) || '0.0'}</span>
-                        <span className="px-2 py-1 rounded-full bg-white/10 backdrop-blur-sm">{contentRatingValue || 'N/A'}</span>
+                        {!isGame && <span className="px-2 py-1 rounded-full bg-white/10 backdrop-blur-sm">{contentRatingValue || 'N/A'}</span>}
+                        {isGame && selected.metacritic ? <span className="px-2 py-1 rounded-full bg-white/10">MC {selected.metacritic}</span> : null}
                         {selected.genres && selected.genres.length > 0 && (
                           <span className="px-2 py-1 rounded-full bg-white/10 backdrop-blur-sm">
                             {selected.genres.slice(0, 3).join(' · ')}
@@ -470,11 +477,12 @@ export const DetailsSheet = () => {
                   <a href="#overview" className="type-action flex min-h-11 shrink-0 items-center rounded-lg px-3 text-brand-silver hover:bg-white/5 hover:text-white">Overview</a>
                   {trailer && <a href="#media" className="type-action flex min-h-11 shrink-0 items-center rounded-lg px-3 text-brand-silver hover:bg-white/5 hover:text-white">Trailer</a>}
                   {selected.media_type === 'tv' && <a href="#episodes" className="type-action flex min-h-11 shrink-0 items-center rounded-lg px-3 text-brand-silver hover:bg-white/5 hover:text-white">Episodes</a>}
-                  <a href="#cast" className="type-action flex min-h-11 shrink-0 items-center rounded-lg px-3 text-brand-silver hover:bg-white/5 hover:text-white">Cast</a>
+                  {!isGame && <a href="#cast" className="type-action flex min-h-11 shrink-0 items-center rounded-lg px-3 text-brand-silver hover:bg-white/5 hover:text-white">Cast</a>}
                 </nav>
               )}
 
               <span id="overview" className="sr-only">Overview</span>
+              {isGame && <GameDetails key={mediaKey} media={selected} isOnline={isOnline} />}
 
               {trailer && (
                 <section id="media" aria-labelledby="trailer-heading" className="scroll-mt-16 border-t border-white/10 pt-4">
@@ -568,7 +576,7 @@ export const DetailsSheet = () => {
                     )}
 
                     {/* Cast */}
-                    <section id="cast" aria-labelledby="cast-heading" className="scroll-mt-16 space-y-3 border-t border-white/10 pt-4">
+                    {!isGame && <section id="cast" aria-labelledby="cast-heading" className="scroll-mt-16 space-y-3 border-t border-white/10 pt-4">
                       <h3 id="cast-heading" className="type-label text-brand-silver">Cast</h3>
                       {sectionErrors.has(`${mediaKey}:cast`) ? (
                         <div className="flex flex-col items-center gap-3 py-10">
@@ -611,10 +619,10 @@ export const DetailsSheet = () => {
                       ) : (
                         <p className="py-10 text-center text-sm text-brand-silver">Cast unavailable.</p>
                       )}
-                    </section>
+                    </section>}
 
                 <p className="type-readout text-center text-brand-silver/60">
-                  Data provided by TMDB.
+                  Data provided by {providerLabel}.
                 </p>
               </div>
               </div>
@@ -702,6 +710,15 @@ export const DetailsSheet = () => {
                       <Heart size={16} className={isFavorited ? 'fill-current' : ''} />
                     </motion.button>
                   )}
+
+                  {showPurchasedButton && <button
+                    type="button"
+                    onClick={() => void runAction('purchased', () => togglePurchased(selected))}
+                    aria-label={isPurchased ? 'Mark as not purchased' : 'Mark as purchased'}
+                    aria-pressed={isPurchased}
+                    disabled={!!currentActionPulse}
+                    className={clsx('flex h-11 w-full items-center justify-center rounded-lg border transition-colors disabled:cursor-wait', isPurchased ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300' : 'border-white/15 text-brand-silver hover:bg-emerald-500/10')}
+                  ><DollarSign size={16} /></button>}
 
                   {!isPageMode && (
                   <button

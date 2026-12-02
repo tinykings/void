@@ -13,6 +13,10 @@ const movie = {
   release_date: '2026-01-01',
 };
 
+test.beforeEach(async ({ page }) => {
+  await page.route('https://games.example.test/**', (route) => route.fulfill({ json: [] }));
+});
+
 const mockTmdb = async (page: Page) => {
   await page.route('https://api.themoviedb.org/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -73,7 +77,7 @@ test('search opens details and keyboard shortcut uses history action', async ({ 
   await page.getByRole('button', { name: 'Search', exact: true }).click();
 
   const searchDialog = page.getByRole('dialog', { name: 'Search' });
-  const search = searchDialog.getByPlaceholder('Search movies and shows...');
+  const search = searchDialog.getByPlaceholder('Search movies, shows, games...');
   await search.fill('Test Movie');
   await searchDialog.getByRole('button', { name: 'Search', exact: true }).click();
   await searchDialog.getByRole('button', { name: 'Test Movie' }).click();
@@ -274,7 +278,7 @@ test('mobile search and details use routes without forcing keyboard focus', asyn
   await page.getByRole('button', { name: 'Search', exact: true }).click();
 
   await expect(page).toHaveURL(/\/search\/?$/);
-  const search = page.getByPlaceholder('Search movies and shows...');
+  const search = page.getByPlaceholder('Search movies, shows, games...');
   await expect(search).not.toBeFocused();
   await search.fill('Test Movie');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
@@ -425,29 +429,28 @@ test('recommendations use favorites, deduplicate results, exclude saved titles, 
   await expect(page.getByRole('button', { name: /Open details for Test Movie/ })).toBeVisible();
 });
 
-test('legacy media preferences no longer hide shows; games stay hidden but remain in backups', async ({ page }) => {
+test('legacy preferences do not hide media; restored games remain in backups and open details', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('void_enabled_media_types', JSON.stringify({ movie: true, tv: false, game: true })));
   const archived = { id: 620, title: 'Archived Game', media_type: 'game', source: 'igdb', date_added: '2026-01-01T00:00:00.000Z', image: null, isPurchased: true, rating: 5 };
   const favorite = { ...archived, source: 'steam', title: 'Archived Favorite' };
   const savedShow = { ...movie, id: 621, title: 'Previously hidden Show', media_type: 'tv', status: 'Ended', metadataFetchedAt: Date.now() };
-  await seedConnectedLibrary(page, { watchlist: [movie, savedShow, archived], watched: [{ ...favorite, isFavorite: true }], filter: 'game' });
+  await seedConnectedLibrary(page, { watchlist: [movie, savedShow, archived], watched: [{ ...favorite, isFavorite: true }], filter: 'all' });
   await mockTmdb(page);
   const getGist = await mockLibraryGist(page, [gistMovie(101, 'Test Movie'), { ...gistMovie(621, savedShow.title), media_type: 'tv' }, archived], [favorite], [favorite]);
-  const gameRequests: string[] = [];
-  page.on('request', (request) => { if (/\/api\/(games|prices)\//.test(request.url())) gameRequests.push(request.url()); });
+  await page.route('https://games.example.test/api/games/620', (route) => route.fulfill({ json: { ...movie, ...archived, overview: 'Game overview', platforms: ['PC'], playtime_main: 12 } }));
   await page.goto('/');
   await expect(page.getByRole('button', { name: /Open details for Test Movie/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Open details for Previously hidden Show/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Open details for Archived/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Open details for Archived Game/ })).toBeVisible();
   await page.getByRole('button', { name: /Filter:/ }).click();
   await expect(page.getByRole('button', { name: 'Movies', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Shows', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Games', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Deals', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Games', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Deals', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Media types', exact: true })).toHaveCount(0);
   await expect(page.getByRole('switch', { name: /Movies|Shows|Games/ })).toHaveCount(0);
-  await expect(page.getByText(/2 previously saved games are hidden, not deleted/)).toBeVisible();
+  await expect(page.getByText(/previously saved games are hidden/)).toHaveCount(0);
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download JSON backup', exact: true }).click();
   const download = await downloaded;
@@ -459,8 +462,73 @@ test('legacy media preferences no longer hide shows; games stay hidden but remai
   expect(getGist().watchlist).toContainEqual(archived);
   expect(getGist().favorites).toContainEqual(favorite);
   await page.goto('/details?id=620&type=game&source=igdb&title=Archived+Game');
-  await expect(page.getByRole('heading', { name: 'Games are no longer supported' })).toBeVisible();
-  expect(gameRequests).toEqual([]);
+  await expect(page.getByRole('heading', { name: 'Archived Game', exact: true })).toBeVisible();
+  await expect(page.getByText('Game overview', { exact: true })).toBeVisible();
+  await expect(page.getByText('12H', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mark as not purchased', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Cast', exact: true })).toHaveCount(0);
+});
+
+for (const mobile of [false, true]) {
+  test(`game search, purchase, played, and favorite tracking work ${mobile ? 'on mobile' : 'on desktop'}`, async ({ page }) => {
+    if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+    const game = { ...movie, id: 620, title: 'Portal Fixture', media_type: 'game', source: 'igdb', steam_app_id: 620, playtime_main: 8 };
+    await seedConnectedLibrary(page);
+    const getGist = await mockLibraryGist(page, [gistMovie(movie.id, movie.title)]);
+    await mockTmdb(page);
+    await page.route('https://games.example.test/api/games/search**', (route) => route.fulfill({ json: [game] }));
+    await page.route('https://games.example.test/api/games/620', (route) => route.fulfill({ json: game }));
+    await page.route('https://games.example.test/api/prices/steam/620**', (route) => route.fulfill({ json: { steamAppId: 620, title: game.title, url: 'https://gg.deals/game/portal/', currency: 'USD', lowestCurrent: { amount: '2.50', source: 'retail' } } }));
+    // A failed movie/show source must not discard successful game results.
+    await page.route('https://api.themoviedb.org/3/search/multi**', (route) => route.fulfill({ status: 503 }));
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByPlaceholder('Search movies, shows, games...').fill('Portal');
+    await page.getByRole('button', { name: 'Search', exact: true }).last().click();
+    await expect(page.getByText('Movie and show search unavailable.', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Games', exact: true }).click();
+    await page.getByRole('button', { name: `Open details for ${game.title}`, exact: true }).click();
+    await expect(page.getByRole('heading', { name: game.title, exact: true })).toBeVisible();
+    await expect(page.getByText('8H', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Retail \$2.50/ })).toBeVisible();
+    await page.locator('button[data-details-action=watchlist]').click();
+    const purchase = page.getByRole('button', { name: 'Mark as purchased', exact: true });
+    await expect(purchase).toBeEnabled();
+    await purchase.click();
+    await expect(page.getByRole('button', { name: 'Mark as not purchased', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => getGist().watchlist.some((item) => 'isPurchased' in item && item.isPurchased === true)).toBe(true);
+    const played = page.locator('button[data-details-action=watched]');
+    await expect(played).toBeEnabled();
+    await played.click();
+    const favorite = page.getByRole('button', { name: 'Mark favorite', exact: true });
+    await expect(favorite).toBeEnabled();
+    await favorite.click();
+    await expect(page.getByRole('button', { name: 'Remove favorite', exact: true })).toBeVisible();
+    await expect.poll(() => getGist().favorites.some((item) => 'id' in item && item.id === game.id)).toBe(true);
+    await page.goto('/');
+    if (!mobile) await page.getByRole('button', { name: 'Close search', exact: true }).click();
+    await page.getByRole('button', { name: 'History', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Open details for Portal Fixture, favorite/ })).toBeVisible();
+  });
+}
+
+test('games filter and playlist deals stay separate from movie streaming', async ({ page }) => {
+  const game = { ...movie, id: 620, title: 'Deal Fixture', media_type: 'game', source: 'steam', steam_app_id: 620 };
+  await seedConnectedLibrary(page, { watchlist: [movie, game] });
+  await mockLibraryGist(page, [gistMovie(movie.id, movie.title), { ...gistMovie(620, game.title), media_type: 'game', source: 'steam' }]);
+  await mockTmdb(page);
+  await page.route('https://games.example.test/api/prices/steam?**', (route) => route.fulfill({ json: [{ steamAppId: 620, title: game.title, url: 'https://gg.deals/game/fixture/', currency: 'USD', lowestCurrent: { amount: '3.00', source: 'retail' } }] }));
+  await page.goto('/');
+  await page.getByRole('button', { name: /Filter:/ }).click();
+  await page.getByRole('button', { name: 'Games', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Open details for Deal Fixture/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Open details for Test Movie/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Filter: Games', exact: true }).click();
+  await page.getByRole('button', { name: 'Deals', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Deals', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Deal Fixture $3.00 on GG.deals', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear Deals view', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Open details for Deal Fixture/ })).toBeVisible();
 });
 
 test('upcoming and undated episodes use compact rows while aired episodes show details', async ({ page }) => {
@@ -731,7 +799,7 @@ for (const mobile of [false, true]) {
     await searchSurface.getByLabel('Releases in 5 days', { exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`discovery-${mobile ? 'mobile' : 'desktop'}.png`) });
 
-    await page.getByPlaceholder('Search movies and shows...').fill('Upcoming Film');
+    await page.getByPlaceholder('Search movies, shows, games...').fill('Upcoming Film');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Results for “Upcoming Film”', exact: true })).toBeVisible();
     await expect(searchSurface.getByRole('button', { name: 'Open details for Upcoming Film', exact: true })).toBeVisible();

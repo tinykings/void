@@ -128,7 +128,7 @@ export const MediaCard = React.memo(({ media, showReleaseBadge = true, showCapti
     const diffTime = releaseDate.getTime() - nowTime;
     const diffDays = Math.ceil(diffTime / DAY_MS);
     
-    if (media.media_type === 'movie') {
+    if (media.media_type === 'movie' || media.media_type === 'game') {
       if (diffDays > MOVIE_PRIORITY_WINDOW_DAYS) return null;
 
       if (diffDays >= 0) return diffDays;
@@ -175,8 +175,6 @@ export const MediaCard = React.memo(({ media, showReleaseBadge = true, showCapti
 
   const title = media.title || media.name || 'Untitled';
   const year = (media.release_date || media.first_air_date || '').slice(0, 4);
-  // Legacy games are retained in storage, never rendered as cards.
-  if (media.media_type === 'game') return null;
 
   return (
     <>
@@ -241,7 +239,7 @@ export const MediaCard = React.memo(({ media, showReleaseBadge = true, showCapti
             {showCaptionDetails && <p className="type-readout mt-1 flex items-center gap-1.5 text-brand-silver">
               <span>{year || 'Year unknown'}</span>
               <span aria-hidden="true">·</span>
-              <span>{media.media_type === 'tv' ? 'Show' : 'Movie'}</span>
+              <span>{media.media_type === 'tv' ? 'Show' : media.media_type === 'game' ? 'Game' : 'Movie'}</span>
               {inWatched && <span className="ml-auto text-brand-history">History</span>}
               {!inWatched && inWatchlist && <span className="ml-auto text-brand-cyan">Playlist</span>}
             </p>}

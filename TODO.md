@@ -7,7 +7,7 @@
 - [x] Per-device Show Titles setting for Playlist and History.
 
 ## Next: existing feature parity
-- [x] Remove games from this webapp: search, filters, settings, details, deals, API hooks, and game-specific copy. Legacy games stay in IndexedDB, Gist sync, and JSON backups (available while connected); only the UI/preferences migrate. Old game links show an unsupported notice.
+- [x] Restore games: search, library filters/cards, details, purchased tracking, HLTB, and GG.deals. Preserve newer movie/show features and existing IGDB/RAWG/Steam identities. Shared Worker remains deployed from Void-iOS.
 - [x] Returning shows: remember the episode air date that triggered each return so marking it played cannot return the same episode again; persist and merge this state through Gist. Stale automatic returns yield to another device's play, move, or removal.
 - [x] Metadata freshness: refresh ongoing Playlist shows daily and other cached details weekly on launch, foreground, reconnect, and a 15-minute visible-app check. Share a sequential queue with daily History return checks; cap each pass at 30 titles, reuse fresh details, and back off failed/rate-limited requests. Cache ages stay device-local; Gist reads no longer refetch the entire library.
 - [x] Actor pages: full, expandable biographies with a six-line preview; curated movie/show filmography (up to 30), rotating six movies/six shows twice then filling by popularity. Filter News/Reality/Talk shows, deduplicate credits, and apply enabled types before capping. Desktop sheets and mobile pages share the behavior.

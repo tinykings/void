@@ -11,7 +11,7 @@ import { DetailsSheet } from '@/components/DetailsSheet';
 import { SearchSheet } from '@/components/SearchSheet';
 import { sortMedia, sortByAddedDate } from '@/lib/sort';
 
-import { AlertCircle, Bookmark, Film, Github, Heart, History, LayoutGrid, LoaderCircle, LogOut, Radio, Search, Settings, SlidersHorizontal, Sparkles, Tv, X } from 'lucide-react';
+import { AlertCircle, Bookmark, DollarSign, Film, Gamepad2, Github, Heart, History, LayoutGrid, LoaderCircle, LogOut, Radio, Search, Settings, SlidersHorizontal, Sparkles, Tv, X } from 'lucide-react';
 import type { FilterType, Media } from '@/lib/types';
 import { getDetailsHref, getMediaKey } from '@/lib/media';
 import { rememberRouteParent, rememberScrollPosition, restoreScrollPosition } from '@/lib/clientNavigation';
@@ -25,6 +25,8 @@ import type { StreamableMedia } from '@/lib/streamProviders';
 import { HomeStreamSection } from '@/components/HomeStreamSection';
 import { LibraryBackupSettings } from '@/components/LibraryBackupSettings';
 import { HomeRecommendationsSection } from '@/components/HomeRecommendationsSection';
+import { HomeDealsSection } from '@/components/HomeDealsSection';
+import { useGameDeals } from '@/hooks/useGameDeals';
 
 type LibraryMode = 'library' | 'watchlist';
 
@@ -67,20 +69,24 @@ export const HomeView = () => {
   ), [watchlist]);
   const [showStreamView, setShowStreamView] = useState(false);
   const [showRecommendations, setShowRecommendations] = useState(false);
+  const [showDeals, setShowDeals] = useState(false);
+  const gamePlaylist = useMemo(() => watchlist.filter((item) => item.media_type === 'game'), [watchlist]);
+  const gameDeals = useGameDeals({ enabled: showDeals, isOnline, playlist: gamePlaylist });
   const {
     failureCount: streamFailureCount,
     groups: streamGroups,
     isLoading: isStreamLoading,
   } = useStreamProviders({ apiKey, enabled: showStreamView, isOnline, playlist: streamablePlaylist });
-  const showSpecialView = showStreamView || showRecommendations;
-  const activeModeLabel = showRecommendations ? 'Recommendations' : showStreamView ? 'Stream' : showFavoritesOnly ? 'Favorites' : activeLibraryMode === 'library' ? 'History' : 'Playlist';
-  const activeFilterLabel = activeFilter === 'all' ? 'All' : activeFilter === 'movie' ? 'Movies' : 'Shows';
+  const showSpecialView = showStreamView || showRecommendations || showDeals;
+  const activeModeLabel = showDeals ? 'Deals' : showRecommendations ? 'Recommendations' : showStreamView ? 'Stream' : showFavoritesOnly ? 'Favorites' : activeLibraryMode === 'library' ? 'History' : 'Playlist';
+  const activeFilterLabel = activeFilter === 'all' ? 'All' : activeFilter === 'movie' ? 'Movies' : activeFilter === 'game' ? 'Games' : 'Shows';
 
   const persistentStatus = useMemo(() => {
+    if (showDeals) return 'Deals · Playlist';
     if (showRecommendations) return 'Recommendations · Favorites';
     if (showStreamView) return 'Stream · Playlist';
     return `${activeModeLabel} · ${activeFilterLabel}`;
-  }, [activeFilterLabel, activeModeLabel, showStreamView, showRecommendations]);
+  }, [activeFilterLabel, activeModeLabel, showStreamView, showRecommendations, showDeals]);
 
   const showStatus = useCallback((label: string) => {
     // If it matches a persistent state, we don't need a timer
@@ -122,7 +128,7 @@ export const HomeView = () => {
 
   // Combine and process library media
   const baseLibraryMedia = useMemo(() => {
-    const combined = (showWatched ? watched : watchlist).filter((item) => item.media_type === 'movie' || item.media_type === 'tv');
+    const combined = showWatched ? watched : watchlist;
     if (activeFilter === 'all') return combined;
     return combined.filter(m => m.media_type === activeFilter);
   }, [watchlist, watched, activeFilter, showWatched]);
@@ -158,8 +164,8 @@ export const HomeView = () => {
     }
 
     if (showFavoritesOnly) return 'Mark history items as favorites to see them here.';
-    if (activeLibraryMode === 'library') return 'Move movies and shows to history after finishing them.';
-    return 'Search for movies and shows to add them to your playlist.';
+    if (activeLibraryMode === 'library') return 'Move movies, shows, and games to history after finishing them.';
+    return 'Search for movies, shows, and games to add them to your playlist.';
   })();
 
   const showDetails = useCallback((media: Media) => {
@@ -173,6 +179,7 @@ export const HomeView = () => {
   }, [openDetails, router]);
 
   const openSearch = () => {
+    setShowDeals(false);
     setShowRecommendations(false);
     setShowStreamView(false);
     setShowTypeMenu(false);
@@ -186,18 +193,20 @@ export const HomeView = () => {
   };
 
   const selectTypeFilter = (nextFilter: FilterType) => {
+    setShowDeals(false);
     startTransition(() => {
       setShowStreamView(false);
       setShowRecommendations(false);
       setFilter(nextFilter);
     });
 
-    showStatus(nextFilter === 'all' ? 'All' : nextFilter === 'movie' ? 'Movies' : 'Shows');
+    showStatus(nextFilter === 'all' ? 'All' : nextFilter === 'movie' ? 'Movies' : nextFilter === 'game' ? 'Games' : 'Shows');
     setShowTypeMenu(false);
     window.scrollTo(0, 0);
   };
 
   const selectFavoritesFilter = () => {
+    setShowDeals(false);
     startTransition(() => {
       setShowStreamView(false);
       setShowRecommendations(false);
@@ -212,6 +221,7 @@ export const HomeView = () => {
   };
 
   const selectStreamView = () => {
+    setShowDeals(false);
     startTransition(() => {
       setShowRecommendations(false);
       setShowStreamView(true);
@@ -226,6 +236,7 @@ export const HomeView = () => {
   };
 
   const selectLibraryMode = (mode: LibraryMode) => {
+    setShowDeals(false);
     startTransition(() => {
       setShowStreamView(false);
       setShowRecommendations(false);
@@ -240,6 +251,7 @@ export const HomeView = () => {
   };
 
   const clearActiveFilterView = () => {
+    setShowDeals(false);
     startTransition(() => {
       setShowStreamView(false);
       setShowRecommendations(false);
@@ -384,7 +396,13 @@ export const HomeView = () => {
         </div>
       ) : (
         <>
-          {showRecommendations ? <HomeRecommendationsSection /> : showStreamView ? (
+          {showDeals ? <HomeDealsSection
+            {...gameDeals}
+            emptyTitle={!isOnline ? 'Game prices are offline' : 'No game prices found'}
+            emptyDescription={!isOnline ? 'Reconnect to check prices. Your playlist remains available.' : 'Add games to your playlist to check current US prices on GG.deals.'}
+            onSelect={showDetails}
+            playlistCount={gamePlaylist.length}
+          /> : showRecommendations ? <HomeRecommendationsSection /> : showStreamView ? (
             <HomeStreamSection
               emptyDescription={emptyDescription}
               emptyTitle={emptyTitle}
@@ -479,6 +497,7 @@ export const HomeView = () => {
                       { id: 'all' as const, label: 'All', icon: LayoutGrid },
                       { id: 'movie' as const, label: 'Movies', icon: Film },
                       { id: 'tv' as const, label: 'Shows', icon: Tv },
+                      { id: 'game' as const, label: 'Games', icon: Gamepad2 },
                     ].map((item) => {
                       const Icon = item.icon;
                       const isActive = !showSpecialView && activeFilter === item.id;
@@ -520,6 +539,7 @@ export const HomeView = () => {
                     <button
                       type="button"
                       onClick={() => {
+                        setShowDeals(false);
                         setShowRecommendations(true);
                         setShowStreamView(false);
                         setShowFavoritesOnly(false);
@@ -529,6 +549,20 @@ export const HomeView = () => {
                       }}
                       className="type-filter flex min-h-11 w-full items-center gap-2 px-3 py-3 text-left text-brand-silver transition-colors hover:bg-brand-bg/50 hover:text-white"
                     ><Sparkles size={15} />Recommendations</button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDeals(true);
+                        setShowStreamView(false);
+                        setShowRecommendations(false);
+                        setShowFavoritesOnly(false);
+                        setIsSearchFocused(false);
+                        setShowTypeMenu(false);
+                        window.scrollTo(0, 0);
+                      }}
+                      className="type-filter flex min-h-11 w-full items-center gap-2 px-3 py-3 text-left text-brand-silver transition-colors hover:bg-brand-bg/50 hover:text-white"
+                    ><DollarSign size={15} />Deals</button>
 
                     <div className="h-px bg-white/5" />
 
@@ -578,12 +612,12 @@ export const HomeView = () => {
                       ? 'bg-brand-cyan/12 text-brand-cyan shadow-[0_0_18px_rgba(34,211,238,0.16)] hover:bg-brand-cyan/20 hover:text-white'
                       : 'text-brand-silver hover:bg-brand-cyan/10 hover:text-white'
                   )}
-                  aria-label={showRecommendations ? 'Clear Recommendations view' : showStreamView ? 'Clear Stream view' : showFavoritesOnly ? 'Clear Favorites view' : `Filter: ${activeFilterLabel}`}
+                  aria-label={showDeals ? 'Clear Deals view' : showRecommendations ? 'Clear Recommendations view' : showStreamView ? 'Clear Stream view' : showFavoritesOnly ? 'Clear Favorites view' : `Filter: ${activeFilterLabel}`}
                   aria-haspopup={showSpecialView || showFavoritesOnly ? undefined : 'menu'}
                   aria-expanded={showSpecialView || showFavoritesOnly ? undefined : showTypeMenu}
-                  title={showRecommendations ? 'Clear Recommendations view' : showStreamView ? 'Clear Stream view' : showFavoritesOnly ? 'Clear Favorites view' : `Filter: ${activeFilterLabel}`}
+                  title={showDeals ? 'Clear Deals view' : showRecommendations ? 'Clear Recommendations view' : showStreamView ? 'Clear Stream view' : showFavoritesOnly ? 'Clear Favorites view' : `Filter: ${activeFilterLabel}`}
                 >
-                  {showRecommendations ? <Sparkles size={19} /> : showStreamView ? (
+                  {showDeals ? <DollarSign size={19} /> : showRecommendations ? <Sparkles size={19} /> : showStreamView ? (
                     <Radio size={19} />
 
                   ) : showFavoritesOnly ? (
@@ -592,7 +626,8 @@ export const HomeView = () => {
                     <Film size={19} />
                   ) : activeFilter === 'tv' ? (
                     <Tv size={19} />
-
+                  ) : activeFilter === 'game' ? (
+                    <Gamepad2 size={19} />
                   ) : (
                     <SlidersHorizontal size={19} />
                   )}
@@ -723,7 +758,7 @@ export const HomeView = () => {
               </div>
 
               <div className="pt-2 text-center space-y-1">
-                <p className="type-readout text-brand-silver/50">Data provided by TMDB.</p>
+                <p className="type-readout text-brand-silver/50">Data provided by TMDB and IGDB.</p>
                 <a
                   href="https://github.com/tinykings/void"
                   target="_blank"

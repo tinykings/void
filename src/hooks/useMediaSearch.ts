@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { searchMedia } from '@/lib/tmdb';
+import { hasGameApi, searchIgdbGames } from '@/lib/igdb';
 import { useMediaDiscovery } from '@/hooks/useMediaDiscovery';
 import { rankSearchResults } from '@/lib/searchRanking';
 import type { Media } from '@/lib/types';
@@ -36,12 +37,17 @@ export const useMediaSearch = ({ apiKey, enabled, isLoaded, isOnline }: UseMedia
       setError(null);
       setIsSearching(true);
       setHasSubmittedSearch(true);
-      if (!apiKey) throw new Error('Movie and show search needs a configured TMDB connection.');
-      const results = await searchMedia(value, apiKey, controller.signal);
+      const requests: { label: string; request: Promise<Media[]> }[] = [];
+      if (apiKey) requests.push({ label: 'Movie and show', request: searchMedia(value, apiKey, controller.signal) });
+      if (hasGameApi()) requests.push({ label: 'Game', request: searchIgdbGames(value, controller.signal) });
+      if (!requests.length) throw new Error('Search needs a configured TMDB connection or Game API URL.');
+      const results = await Promise.allSettled(requests.map(({ request }) => request));
       if (controller.signal.aborted) return;
-      setSearchResults(rankSearchResults(results, value));
+      setSearchResults(rankSearchResults(results.flatMap((result) => result.status === 'fulfilled' ? result.value : []), value));
+      const failures = results.flatMap((result, index) => result.status === 'rejected' ? [`${requests[index].label} search unavailable.`] : []);
+      if (failures.length) setError(failures.join(' '));
     } catch (searchError: unknown) {
-      if (searchError instanceof Error && searchError.name === 'AbortError') return;
+      if (controller.signal.aborted) return;
       console.error('Search error:', searchError);
       setError(searchError instanceof Error ? searchError.message : 'Search failed');
     } finally {

@@ -7,7 +7,7 @@ import { mergeGistChanges } from '@/lib/gistMerge';
 import { getMediaDetails } from '@/lib/tmdb';
 import { createMetadataRefresher, mergeMediaMetadata } from '@/lib/metadataRefresh';
 import { getMediaKey, getMediaSource } from '@/lib/media';
-import { applyReturningShowCheck, toggleFavoriteInLibrary, toggleWatchedInLibrary, toggleWatchlistInLibrary } from '@/lib/library';
+import { applyReturningShowCheck, toggleFavoriteInLibrary, togglePurchasedInLibrary, toggleWatchedInLibrary, toggleWatchlistInLibrary } from '@/lib/library';
 
 const DEFAULT_TMDB_ACCESS_TOKEN = process.env.NEXT_PUBLIC_TMDB_READ_ACCESS_TOKEN || '';
 
@@ -101,6 +101,7 @@ interface StoreState extends UserState {
   toggleWatchlist: (media: Media) => Promise<void>;
   toggleWatched: (media: Media, rating?: number) => Promise<void>;
   toggleFavorite: (media: Media) => Promise<void>;
+  togglePurchased: (media: Media) => Promise<void>;
   setShowFavoritesOnly: (show: boolean) => void;
   
   setLists: (watchlist: Media[], watched: Media[], playedEpisodes?: Record<string, boolean>) => void;
@@ -329,6 +330,12 @@ export const useStore = create<StoreState>()(
           void get().syncToGist();
         },
 
+        togglePurchased: async (media) => {
+          const { watchlist, watched } = get();
+          set(togglePurchasedInLibrary(watchlist, watched, media));
+          await get().syncToGist();
+        },
+
         toggleFavorite: async (media) => {
           const { watchlist, watched } = get();
           const updated = toggleFavoriteInLibrary(watchlist, watched, media);
@@ -386,7 +393,6 @@ export const useStore = create<StoreState>()(
         }
 
         // UI migration only: never remove saved items or favorites from either list.
-        if (version < 6 && state.filter === 'game') state.filter = 'all';
 
         return state;
       },

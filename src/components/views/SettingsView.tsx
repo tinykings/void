@@ -17,7 +17,7 @@ export const SettingsView = () => {
       <div className="space-y-6">
         <LibraryBackupSettings />
         <section className="text-center pt-4">
-          <p className="type-readout text-brand-silver/50">Data provided by TMDB.</p>
+          <p className="type-readout text-brand-silver/50">Data provided by TMDB and IGDB.</p>
         </section>
       </div>
     </div>

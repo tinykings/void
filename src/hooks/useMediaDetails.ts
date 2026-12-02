@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getMediaKey, getMediaSource } from '@/lib/media';
+import { getMediaKey, getMediaSource, getMediaTitle } from '@/lib/media';
+import { getIgdbGameDetails, getIgdbGameDetailsByTitle } from '@/lib/igdb';
 import { getMediaDetails } from '@/lib/tmdb';
 import type { Media } from '@/lib/types';
 
@@ -37,7 +38,7 @@ export const useMediaDetails = ({ activeMedia, apiKey, isOnline, updateMediaMeta
       return;
     }
     if (!isOnline) return;
-    if (activeMedia.media_type === 'game' || !apiKey) return;
+    if (activeMedia.media_type !== 'game' && !apiKey) return;
 
     const source = getMediaSource(activeMedia);
     const requestKey = getMediaKey(activeMedia);
@@ -49,12 +50,18 @@ export const useMediaDetails = ({ activeMedia, apiKey, isOnline, updateMediaMeta
     attemptRef.current = attemptKey;
 
     const controller = new AbortController();
-    const request = getMediaDetails(activeMedia.id, activeMedia.media_type, apiKey, controller.signal);
+    const request = activeMedia.media_type === 'game'
+      ? source === 'steam'
+        ? Promise.resolve(activeMedia)
+        : source === 'rawg'
+          ? getIgdbGameDetailsByTitle(getMediaTitle(activeMedia), controller.signal)
+          : getIgdbGameDetails(activeMedia.id, controller.signal)
+      : getMediaDetails(activeMedia.id, activeMedia.media_type, apiKey, controller.signal);
 
     void request
       .then((mediaData) => {
         if (controller.signal.aborted) return;
-        const metadata = { ...mediaData, metadataFetchedAt: Date.now() };
+        const metadata = { ...mediaData, id: activeMedia.id, media_type: activeMedia.media_type, source, metadataFetchedAt: Date.now() };
         setDetails({ key: requestKey, media: metadata });
         updateMediaMetadata(activeMedia.id, activeMedia.media_type, metadata, source);
       })

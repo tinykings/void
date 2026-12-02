@@ -35,7 +35,7 @@ export const SearchSheet = () => {
   } = useAppContext();
   const [query, setQuery] = useState(initialQuery);
   const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
-  const [mediaFilter, setMediaFilter] = useState<'all' | 'movie' | 'tv'>('all');
+  const [mediaFilter, setMediaFilter] = useState<'all' | 'movie' | 'tv' | 'game'>('all');
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const {
     clearSearch,
@@ -50,8 +50,7 @@ export const SearchSheet = () => {
 
   const searchTerm = query.trim();
   const filteredMedia = useMemo(() => displayedMedia.filter((item) =>
-    (item.media_type === 'movie' || item.media_type === 'tv')
-    && (mediaFilter === 'all' || item.media_type === mediaFilter)
+    mediaFilter === 'all' || item.media_type === mediaFilter
   ), [displayedMedia, mediaFilter]);
   const isLibraryEmpty = watchlist.length === 0 && watched.length === 0;
   const displayError = isSearchFocused
@@ -150,7 +149,7 @@ export const SearchSheet = () => {
           onChange={(e) => {
             setQuery(e.target.value);
           }}
-          placeholder={isOnline ? 'Search movies and shows...' : 'Search unavailable offline'}
+          placeholder={isOnline ? 'Search movies, shows, games...' : 'Search unavailable offline'}
           className="h-11 w-full rounded-lg border border-white/10 bg-brand-bg/90 py-2.5 pl-10 pr-12 text-base font-medium text-white outline-none ring-1 ring-transparent placeholder:text-brand-silver/50 focus:border-brand-cyan/25 focus:ring-brand-cyan/30 sm:text-sm"
         />
         <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -277,7 +276,7 @@ export const SearchSheet = () => {
 
             {hasSubmittedSearch && (
               <div className="mb-4 flex gap-2 overflow-x-auto" aria-label="Filter search results">
-                {(['all', 'movie', 'tv'] as const).map((filter) => (
+                {(['all', 'movie', 'tv', 'game'] as const).map((filter) => (
                   <button key={filter} type="button" onClick={() => setMediaFilter(filter)} className={`type-action min-h-11 shrink-0 rounded-lg border px-3 ${mediaFilter === filter ? 'border-brand-cyan/40 bg-brand-cyan/10 text-brand-cyan' : 'border-white/10 text-brand-silver'}`}>
                     {filter === 'all' ? 'All' : filter === 'tv' ? 'Shows' : `${filter[0].toUpperCase()}${filter.slice(1)}s`}
                   </button>
@@ -294,7 +293,7 @@ export const SearchSheet = () => {
 
             {isLibraryEmpty && (
               <div className="type-readout pt-10 pb-4 text-center text-brand-silver/60">
-                Data provided by TMDB.
+                Data provided by TMDB and IGDB.
               </div>
             )}
           </div>

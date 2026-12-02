@@ -53,13 +53,14 @@ Your library is cached in your browser (IndexedDB) and synced through your priva
 - **Responsive** — Mobile-first grid layout (2–6 columns depending on screen size).
 - **Animated** — Smooth view transitions via Framer Motion.
 
-See [TODO.md](TODO.md) for follow-up feature parity. Games are no longer displayed or fetched. Existing game records are retained in IndexedDB, Gist sync, and the full JSON backup in Settings; legacy games-only preferences are reset to movies and shows. Old game links display an unsupported notice without fetching metadata. Gist payload v6 adds returning-show air dates (v5 added pins) and reads v1–v5 libraries; older deployed web clients must be updated before reading v6 libraries. Existing libraries start recording return dates on their next automatic return.
+See [TODO.md](TODO.md) for follow-up feature parity. Games are supported in search, Playlist, History, Favorites, and details, with purchased tracking, HLTB times, and GG.deals prices. Existing IGDB, RAWG, and Steam records remain compatible. Trending discovery, recommendations, and streaming providers remain movie/show-only. Gist payload v6 adds returning-show air dates (v5 added pins) and reads v1–v5 libraries; older deployed web clients must be updated before reading v6 libraries. Existing libraries start recording return dates on their next automatic return.
 
 ## Setup
 
 ### Requirements
 - A TMDB Read Access Token set in `NEXT_PUBLIC_TMDB_READ_ACCESS_TOKEN`
 - Shared OAuth Worker URL set in repository variable `GIST_AUTH_URL`
+- Shared game API Worker URL set in repository variable `NEXT_PUBLIC_GAME_API_BASE_URL` for game search/details/prices. Rebuild after changing it. Worker remains owned and deployed by Void-iOS; allow this web app's origin in its CORS configuration. Never put IGDB/Twitch or GG.deals secrets in browser variables.
 
 ### Quick Start
 1. Open the app at [void.tinyk.ing](https://void.tinyk.ing/)
@@ -76,7 +77,7 @@ See [TODO.md](TODO.md) for follow-up feature parity. Games are no longer display
 | Animations | Framer Motion |
 | State | Zustand 5 |
 | Persistence | IndexedDB via `idb-keyval` |
-| Data | TMDB API v3/v4 |
+| Data | TMDB API v3/v4, IGDB + HLTB + GG.deals via shared Worker |
 | Hosting | GitHub Pages |
 
 ## Architecture
@@ -99,7 +100,7 @@ src/
     └── AppContext.tsx     # React context wrapper around Zustand store
 ```
 
-**Data flow:** Components → `useAppContext()` → Zustand store → persisted to IndexedDB (`void_user_state`) and synced through `void-data.json` in GitHub Gists. TMDB is called directly for movies/shows. Legacy game records are preserved but never fetched or displayed.
+**Data flow:** Components → `useAppContext()` → Zustand store → persisted to IndexedDB (`void_user_state`) and synced through `void-data.json` in GitHub Gists. TMDB is called directly for movies/shows. Game requests go through `src/lib/igdb.ts` to the shared Void-iOS Worker; RAWG records resolve metadata through exact-title IGDB matching without changing saved identity. Steam records retain cached details and can fetch prices by Steam App ID. Cached library entries remain available offline.
 
 ## Development
 
@@ -118,6 +119,8 @@ NEXT_PUBLIC_REQUIRE_GITHUB_IN_DEV=true
 ```
 
 OAuth testing also requires `http://localhost:3000` in the shared Worker's origin allowlist.
+
+For games, set `NEXT_PUBLIC_GAME_API_BASE_URL` in `.env.local` to the shared Worker URL (and allow `http://localhost:3000` there). Development otherwise defaults to `http://localhost:8787`; no Worker copy is deployed from this repository. Without a production game API URL, saved games still display but game search and remote metadata/prices are unavailable.
 
 ## Deployment
 

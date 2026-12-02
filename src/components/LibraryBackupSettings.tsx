@@ -23,7 +23,6 @@ const downloadFile = (content: string, type: string, filename: string) => {
 
 export const LibraryBackupSettings = () => {
   const { watchlist, watched, playedEpisodes } = useAppContext();
-  const legacyCount = [...watchlist, ...watched].filter((item) => item.media_type === 'game').length;
   const download = (format: 'text' | 'json') => {
     try {
       if (format === 'text') {
@@ -40,8 +39,7 @@ export const LibraryBackupSettings = () => {
   return (
     <section className="space-y-3 rounded-xl bg-white/[0.03] blueprint-border p-4">
       <h3 className="type-title text-white">Export & backup</h3>
-      <p className="text-sm text-brand-silver">Save a readable text copy with Favorites first, or download a full JSON backup. Both include hidden media types.</p>
-      {legacyCount > 0 && <p className="text-sm text-brand-silver" role="status">This version tracks movies and shows only. Your {legacyCount} previously saved {legacyCount === 1 ? 'game is' : 'games are'} hidden, not deleted, and {legacyCount === 1 ? 'remains' : 'remain'} in Gist sync and both downloads.</p>}
+      <p className="text-sm text-brand-silver">Save a readable text copy with Favorites first, or download a full JSON backup. Both include movies, shows, and games.</p>
       <button type="button" onClick={() => download('text')} className="type-action flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-bg px-4 py-3 text-white blueprint-border transition-colors hover:bg-brand-cyan/10">
         <FileText size={16} />Export library as text
       </button>

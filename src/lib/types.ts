@@ -29,8 +29,6 @@ export interface SeasonDetails {
   episodes: Episode[];
 }
 
-// 'game' and non-TMDB sources are legacy storage identities only. Keep them so
-// old IndexedDB/Gist libraries and JSON backups can round-trip without data loss.
 export type MediaType = 'movie' | 'tv' | 'game';
 
 
@@ -91,6 +89,18 @@ export interface Media {
     overview: string;
     still_path: string | null;
   } | null;
+}
+
+export interface GamePrice {
+  steamAppId: number;
+  title: string;
+  url: string;
+  currency: string;
+  currentRetail: string | null;
+  currentKeyshops: string | null;
+  historicalRetail: string | null;
+  historicalKeyshops: string | null;
+  lowestCurrent: { amount: string; source: 'retail' | 'keyshop' } | null;
 }
 
 export interface TmdbResult {
